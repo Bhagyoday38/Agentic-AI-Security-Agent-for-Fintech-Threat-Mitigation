@@ -10,8 +10,11 @@ class Settings(BaseSettings):
     BRUTE_FORCE_THRESHOLD: int = 5
 
     # Intelligence Config
-    LLM_MODEL_NAME: str = "mistal"
+    LLM_MODEL_NAME: str = "gemma2:2b"
     OLLAMA_URL: str = "http://localhost:11434"
+    LLM_REQUEST_TIMEOUT: float = 30.0
+    LLM_FAILURE_THRESHOLD: int = 3
+    SSL_EXPIRY_WARNING: int = 30
 
     # Notification Hooks (Agentic Alerts)
     SLACK_WEBHOOK_URL: Optional[str] = None
@@ -21,7 +24,7 @@ class Settings(BaseSettings):
     SEVERITY_WEIGHTS: Dict[str, int] = {
         "CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2, "NONE": 0
     }
-    LOG_JSON_FILE: str = "attack_logs.json"
+    LOG_JSON_FILE: str = "attack_log.json"
 
 
 settings = Settings()

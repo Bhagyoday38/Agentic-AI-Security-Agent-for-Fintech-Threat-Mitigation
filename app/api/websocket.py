@@ -21,11 +21,12 @@ class ConnectionManager:
             self.active_connections.remove(websocket)
 
     async def broadcast(self, message: dict):
-        for connection in self.active_connections:
+        for connection in list(self.active_connections):
             try:
                 await connection.send_json(message)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Removing disconnected dashboard websocket: %s", exc)
+                self.disconnect(connection)
 
 
 manager = ConnectionManager()
@@ -47,22 +48,27 @@ async def broadcast_metrics_periodically():
         try:
             now = time.time()
 
-            recent_reqs = [t for t in app_state.request_timestamps if t > now - 60]
-            recent_errs = [t for t in app_state.error_event_timestamps if t > now - 60]
+            while app_state.request_timestamps and app_state.request_timestamps[0] <= now - 60:
+                app_state.request_timestamps.popleft()
+            while app_state.error_event_timestamps and app_state.error_event_timestamps[0] <= now - 60:
+                app_state.error_event_timestamps.popleft()
 
-            ai_status = "BUSY" if app_state.llm_circuit_state.is_open else "ONLINE"
-            if not app_state.http_client:
+            ai_status = "ONLINE" if app_state.ollama_available else "OFFLINE"
+            if app_state.llm_circuit_state.is_open:
                 ai_status = "OFFLINE"
 
             metrics_payload = {
                 "type": "metrics_update",
-                "requests_per_minute": len(recent_reqs),
-                "error_events_per_minute": len(recent_errs),
+                "requests_per_minute": len(app_state.request_timestamps),
+                "error_events_per_minute": len(app_state.error_event_timestamps),
                 "total_threats": len(app_state.attack_history),
                 "active_ws_clients": len(manager.active_connections),  # 🔥 FIX
                 "llm_status": ai_status,
-                "llm_reason": "Monitoring live traffic..." if ai_status == "ONLINE"
-                else "Processing anomaly..."
+                "llm_reason": (
+                    f"Connected to {settings.LLM_MODEL_NAME}"
+                    if ai_status == "ONLINE"
+                    else "Ollama is unavailable or temporarily paused after repeated errors."
+                )
             }
 
             await manager.broadcast(metrics_payload)

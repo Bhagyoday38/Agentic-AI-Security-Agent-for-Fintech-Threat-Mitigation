@@ -4,7 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Security Monitor</title>
+    <meta name="description" content="Local payment security monitoring dashboard">
+    <meta name="theme-color" content="#020617">
+    <title>Payment Security Operations</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
     <link
@@ -71,6 +73,26 @@
             background: rgba(255, 255, 255, 0.03);
         }
 
+        button:focus-visible,
+        input:focus-visible {
+            outline: 2px solid var(--neon-blue);
+            outline-offset: 2px;
+        }
+
+        .status-dot {
+            flex: 0 0 auto;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+            }
+        }
+
         ::-webkit-scrollbar {
             width: 4px;
         }
@@ -97,42 +119,44 @@
                     </svg>
                 </div>
                 <div>
-                    <h1 class="text-xl font-bold text-white">AI Security Monitor</h1>
-                    <p class="text-xs text-cyan-500 font-medium">Real-time protection active</p>
+                    <h1 class="text-xl font-bold text-white">Payment Security</h1>
+                    <p class="text-xs text-cyan-500 font-medium">Local threat monitoring dashboard</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-3 flex-wrap">
                 <div id="connection-status"
                     class="flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-semibold">
-                    <span class="status-dot bg-yellow-400"></span> <span>Connecting...</span>
+                    <span class="status-dot bg-yellow-400" aria-hidden="true"></span> <span>Connecting...</span>
                 </div>
                 <button id="generate-report-btn"
-                    class="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-all text-xs font-bold shadow-lg">Download
-                    Report</button>
+                    class="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-all text-xs font-bold shadow-lg">Export
+                    report</button>
                 <button id="run-simulation-btn"
-                    class="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-500 transition-all text-xs font-bold shadow-lg">Start
-                    Security Test</button>
+                    class="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-500 transition-all text-xs font-bold shadow-lg">Run
+                    local test</button>
             </div>
         </header>
+
+        <p class="px-1 text-xs text-slate-400">Simulation sends generated test events to this local dashboard only; it does not block or authorize real payments.</p>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-8 space-y-6">
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div class="glass-card p-4">
-                        <p class="text-[11px] text-gray-400 mb-1">Total Traffic</p>
+                        <p class="text-[11px] text-gray-400 mb-1">Requests / min</p>
                         <p id="requests" class="text-2xl font-bold">0</p>
                     </div>
                     <div class="glass-card p-4">
-                        <p class="text-[11px] text-red-400 mb-1">Threats Found</p>
+                        <p class="text-[11px] text-red-400 mb-1">Threats / min</p>
                         <p id="errors" class="text-2xl font-bold text-red-400">0</p>
                     </div>
                     <div class="glass-card p-4">
-                        <p class="text-[11px] text-purple-400 mb-1">Active Users</p>
+                        <p class="text-[11px] text-purple-400 mb-1">Dashboard clients</p>
                         <p id="ws-clients" class="text-2xl font-bold text-purple-400">0</p>
                     </div>
                     <div class="glass-card p-4">
-                        <p class="text-[11px] text-green-400 mb-1">AI Status</p>
+                        <p class="text-[11px] text-green-400 mb-1">Ollama status</p>
                         <div class="flex items-center gap-2"><span id="llm-status-text"
                                 class="text-sm font-bold uppercase">...</span><span id="llm-status-circle"
                                 class="status-dot bg-gray-500"></span></div>
@@ -140,13 +164,16 @@
                 </div>
 
                 <section class="glass-card p-6">
-                    <h2 class="text-xs font-bold text-cyan-400 mb-6">Security Events (Last 30 Min)</h2>
-                    <div class="h-[300px]"><canvas id="attackTrendChart"></canvas></div>
+                    <h2 class="text-xs font-bold text-cyan-400 mb-6">Threat activity · recent events</h2>
+                    <div class="h-[300px]"><canvas id="attackTrendChart" role="img" aria-label="Recent detected threat activity chart"></canvas></div>
                 </section>
 
                 <section class="glass-card p-0 overflow-hidden">
-                    <div class="p-6 border-b border-white/5">
-                        <h2 class="text-xs font-bold text-cyan-400">Recent Security Activity</h2>
+                    <div class="p-6 border-b border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <h2 class="text-xs font-bold text-cyan-400">Recent security activity</h2>
+                        <label class="sr-only" for="event-search">Search events</label>
+                        <input id="event-search" type="search" placeholder="Filter type, IP, severity"
+                            class="w-full sm:w-64 bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500">
                     </div>
                     <div class="log-table-container">
                         <table class="w-full text-left">
@@ -160,9 +187,7 @@
                                 </tr>
                             </thead>
                             <tbody id="attackLogBody" class="text-xs divide-y divide-white/5">
-                                <tr>
-                                    <td colspan="5" class="p-12 text-center text-gray-500">Waiting for events...</td>
-                                </tr>
+                                <tr><td colspan="5" class="p-12 text-center text-gray-500">Connecting to event stream…</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -172,12 +197,12 @@
             <div class="lg:col-span-4 space-y-6">
                 <section class="glass-card p-6">
                     <h2 class="text-xs font-bold text-cyan-400 mb-6 text-center">Threat Severity Breakdown</h2>
-                    <div class="h-[200px]"><canvas id="severityDistributionChart"></canvas></div>
+                    <div class="h-[200px]"><canvas id="severityDistributionChart" role="img" aria-label="Threat counts grouped by severity"></canvas></div>
                 </section>
                 <section class="glass-card p-6">
                     <div class="flex items-center justify-between mb-6">
                         <h2 class="text-xs font-bold text-cyan-400">Monitored Websites</h2><button
-                            onclick="showAddWebsiteModal()" class="p-1.5 bg-cyan-500/20 text-cyan-400 rounded"><svg
+                            id="add-website-btn" type="button" class="p-1.5 bg-cyan-500/20 text-cyan-400 rounded" aria-label="Add a website to monitor"><svg
                                 class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path d="M12 4v16m8-8H4"></path>
                             </svg></button>
@@ -186,20 +211,20 @@
                 </section>
                 <section class="glass-card p-6 bg-cyan-500/5 border-l-4 border-l-cyan-500">
                     <h2 class="text-xs font-bold text-cyan-400 mb-3">AI Intelligence</h2>
-                    <p id="llm-reason" class="text-xs leading-relaxed text-gray-300 italic">Initializing...</p>
+                    <p id="llm-reason" class="text-xs leading-relaxed text-gray-300" aria-live="polite">Checking local model connection…</p>
                 </section>
             </div>
         </div>
     </main>
 
-    <div id="add-website-modal"
+    <div id="add-website-modal" role="dialog" aria-modal="true" aria-labelledby="add-website-title"
         class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
         <div class="glass-card w-full max-w-md p-8">
-            <h3 class="text-lg font-bold text-white mb-6 uppercase tracking-wider">Add Website</h3>
+            <h3 id="add-website-title" class="text-lg font-bold text-white mb-6 uppercase tracking-wider">Add Website</h3>
             <form id="add-website-form" class="space-y-4">
-                <input type="text" id="website-url" required placeholder="https://example.com"
+                <input type="url" id="website-url" required inputmode="url" autocomplete="url" placeholder="https://example.com"
                     class="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-sm outline-none">
-                <div class="flex gap-4 pt-6"><button type="button" onclick="hideAddWebsiteModal()"
+                <div class="flex gap-4 pt-6"><button id="cancel-add-website" type="button"
                         class="flex-1 py-3 rounded-lg bg-white/5 text-xs font-bold">Cancel</button><button type="submit"
                         class="flex-1 py-3 rounded-lg bg-cyan-600 text-white text-xs font-bold">Add Website</button>
                 </div>
@@ -207,15 +232,15 @@
         </div>
     </div>
 
-    <div id="notification-container" class="fixed bottom-6 right-6 z-[200] space-y-3 pointer-events-none"></div>
+    <div id="notification-container" role="status" aria-live="polite" class="fixed bottom-6 right-6 z-[200] space-y-3 pointer-events-none"></div>
 
     <script>
         // --- DASHBOARD CORE ---
         let trendChart, distChart, ws;
         const MAX_LOG_ROWS = 50;
         const MAX_TREND_POINTS = 30;
-        // Keep track of counts for labels
         const severityCategories = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+        const seenEvents = new Set();
 
         function initCharts() {
             trendChart = new Chart(document.getElementById('attackTrendChart').getContext('2d'), {
@@ -238,9 +263,9 @@
             const container = document.getElementById('notification-container');
             const toast = document.createElement('div');
             const colors = { success: 'border-l-green-500', error: 'border-l-red-500', info: 'border-l-cyan-500' };
-            toast.className = `glass-card p-4 border-l-4 ${colors[type]} pointer-events-auto transform translate-x-full transition-transform duration-300 flex items-center gap-3`;
+            toast.className = `glass-card p-4 border-l-4 ${colors[type] || colors.info} pointer-events-auto transform translate-x-full transition-transform duration-300 flex items-center gap-3`;
             toast.style.width = '300px';
-            toast.innerHTML = `<span class="text-[11px] font-bold text-white/80 uppercase">${msg}</span>`;
+            toast.textContent = msg;
             container.prepend(toast);
             setTimeout(() => toast.style.transform = 'translateX(0)', 10);
             setTimeout(() => { toast.style.transform = 'translateX(120%)'; setTimeout(() => toast.remove(), 300); }, 5000);
@@ -248,25 +273,52 @@
 
         function addAttackToLog(attack, initial = false) {
             const body = document.getElementById('attackLogBody');
-            if (initial && body.innerText.includes('Waiting')) body.innerHTML = '';
+            const identity = `${attack.timestamp}|${attack.source_ip}|${attack.attack_type}`;
+            if (seenEvents.has(identity)) return;
+            seenEvents.add(identity);
+            if (seenEvents.size > 2000) seenEvents.delete(seenEvents.values().next().value);
+            if (body.querySelector('[data-empty]')) body.replaceChildren();
 
             const row = body.insertRow(0);
             row.className = 'log-row';
-            row.innerHTML = `
-                <td class="p-4 text-gray-500 font-mono">${new Date(attack.timestamp).toLocaleTimeString()}</td>
-                <td class="p-4 font-bold text-white">${attack.attack_type || 'Unknown'}</td>
-                <td class="p-4 text-gray-400">${attack.source_ip || 'Unknown'}</td>
-                <td class="p-4"><span class="px-2 py-0.5 rounded-md text-[9px] font-bold border border-white/10 ${attack.severity === 'CRITICAL' ? 'bg-red-500/20 text-red-400' : 'bg-cyan-500/10 text-cyan-400'}">${attack.severity}</span></td>
-                <td class="p-4 font-bold">${Math.round((attack.confidence || 0.85) * 100)}%</td>
-            `;
+            const timestamp = new Date(attack.timestamp);
+            const values = [
+                timestamp.toString() === 'Invalid Date' ? 'Unknown' : timestamp.toLocaleTimeString(),
+                attack.attack_type || 'Unknown',
+                attack.source_ip || 'Unknown'
+            ];
+            values.forEach((value, index) => {
+                const cell = row.insertCell();
+                cell.className = index === 0 ? 'p-4 text-gray-500 font-mono' : (index === 1 ? 'p-4 font-bold text-white' : 'p-4 text-gray-400');
+                cell.textContent = value;
+            });
+            const severity = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(attack.severity) ? attack.severity : 'UNKNOWN';
+            const severityCell = row.insertCell();
+            severityCell.className = 'p-4';
+            const badge = document.createElement('span');
+            const severityStyle = {
+                CRITICAL: 'bg-red-500/20 text-red-300',
+                HIGH: 'bg-orange-500/20 text-orange-300',
+                MEDIUM: 'bg-amber-500/20 text-amber-300',
+                LOW: 'bg-green-500/20 text-green-300',
+                UNKNOWN: 'bg-slate-500/20 text-slate-300'
+            };
+            badge.className = `px-2 py-0.5 rounded-md text-[9px] font-bold border border-white/10 ${severityStyle[severity]}`;
+            badge.textContent = severity;
+            severityCell.append(badge);
+            const confidenceCell = row.insertCell();
+            confidenceCell.className = 'p-4 font-bold';
+            const confidence = Number(attack.confidence);
+            confidenceCell.textContent = `${Math.round((Number.isFinite(confidence) ? confidence : 0) * 100)}%`;
 
             if (body.rows.length > MAX_LOG_ROWS) body.deleteRow(-1);
 
-            // Increment charts
             updateChartsIncrementally(attack);
+            const query = document.getElementById('event-search').value.trim().toLowerCase();
+            row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
 
             if (!initial) {
-                showNotification(`Alert: ${attack.attack_type} Detected`, attack.severity === 'CRITICAL' ? 'error' : 'info');
+                showNotification(`Alert: ${attack.attack_type || 'Threat'} detected`, severity === 'CRITICAL' ? 'error' : 'info');
             }
         }
 
@@ -308,14 +360,24 @@
                 document.getElementById('connection-status').querySelector('.status-dot').className = 'status-dot bg-green-400';
             };
             ws.onmessage = (e) => {
-                const data = JSON.parse(e.data);
-                if (data.type === 'metrics_update') updateMetrics(data);
-                if (data.type === 'attack_event') {
-                    addAttackToLog(data.data);
+                try {
+                    const data = JSON.parse(e.data);
+                    if (data.type === 'metrics_update') updateMetrics(data);
+                    if (data.type === 'attack_event') addAttackToLog(data.data);
+                    if (data.type === 'website_update') updateWebsiteCard(data.website);
+                    if (data.type === 'simulation_status') {
+                        showNotification(data.message || `Simulation ${data.status}`, data.status === 'completed' ? 'success' : (data.status === 'failed' || data.status === 'error' ? 'error' : 'info'));
+                        if (data.status !== 'running') setSimulationButton(false);
+                    }
+                } catch (error) {
+                    console.error('Could not process dashboard update:', error);
                 }
-                if (data.type === 'website_update') updateWebsiteCard(data.website);
             };
-            ws.onclose = () => { setTimeout(connectWS, 5000); };
+            ws.onclose = () => {
+                document.getElementById('connection-status').querySelector('span:last-child').textContent = 'Reconnecting…';
+                document.getElementById('connection-status').querySelector('.status-dot').className = 'status-dot bg-yellow-400';
+                setTimeout(connectWS, 3000);
+            };
         }
 
         function updateMetrics(m) {
@@ -327,68 +389,153 @@
             document.getElementById('llm-reason').textContent = m.llm_reason;
         }
 
+        function setSimulationButton(running) {
+            const button = document.getElementById('run-simulation-btn');
+            button.disabled = running;
+            button.textContent = running ? 'Test running…' : 'Run local test';
+            button.classList.toggle('opacity-50', running);
+        }
+
+        function responseError(result, fallback) {
+            if (typeof result.detail === 'string') return result.detail;
+            if (Array.isArray(result.detail)) return result.detail.map((item) => item.msg).join('; ');
+            return fallback;
+        }
 
         document.addEventListener('DOMContentLoaded', () => {
             initCharts();
             connectWS();
-            document.getElementById('run-simulation-btn').onclick = () => {
-                fetch('/run_simulation', { method: 'POST' });
-                showNotification('Simulation Initialized', 'info');
-            };
-            document.getElementById('generate-report-btn').onclick = async () => {
-                showNotification('Generating Report...', 'info');
-                const response = await fetch('/download_report', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ trend_chart_img: trendChart.toBase64Image(), severity_chart_img: distChart.toBase64Image() })
-                });
-                const blob = await response.blob();
-                const a = document.createElement('a');
-                a.href = window.URL.createObjectURL(blob);
-                a.download = `Security_Report.pdf`;
-                a.click();
-            };
-
-            fetch('/attack_log').then(r => r.json()).then(logs => {
-                if (logs && logs.length > 0) {
-                    logs.forEach(l => addAttackToLog(l, true));
+            document.getElementById('run-simulation-btn').addEventListener('click', async () => {
+                setSimulationButton(true);
+                try {
+                    const response = await fetch('/run_simulation', { method: 'POST' });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(responseError(result, 'Could not start simulation'));
+                    showNotification(result.message, 'info');
+                } catch (error) {
+                    setSimulationButton(false);
+                    showNotification(error.message || 'Could not start simulation', 'error');
                 }
+            });
+            document.getElementById('generate-report-btn').addEventListener('click', async () => {
+                const button = document.getElementById('generate-report-btn');
+                button.disabled = true;
+                try {
+                    const response = await fetch('/download_report', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ trend_chart_img: trendChart.toBase64Image(), severity_chart_img: distChart.toBase64Image() })
+                    });
+                    if (!response.ok) throw new Error(responseError(await response.json(), 'Report generation failed'));
+                    const blob = await response.blob();
+                    const objectUrl = window.URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = objectUrl;
+                    link.download = 'security-report.pdf';
+                    link.click();
+                    setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+                    showNotification('Report downloaded', 'success');
+                } catch (error) {
+                    showNotification(error.message || 'Report generation failed', 'error');
+                } finally {
+                    button.disabled = false;
+                }
+            });
+
+            document.getElementById('event-search').addEventListener('input', (event) => {
+                const query = event.target.value.trim().toLowerCase();
+                document.querySelectorAll('#attackLogBody tr.log-row').forEach((row) => {
+                    row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
+                });
+            });
+            document.getElementById('add-website-btn').addEventListener('click', showAddWebsiteModal);
+            document.getElementById('cancel-add-website').addEventListener('click', hideAddWebsiteModal);
+            document.getElementById('add-website-form').addEventListener('submit', handleAddWebsite);
+            document.getElementById('add-website-modal').addEventListener('click', (event) => {
+                if (event.target.id === 'add-website-modal') hideAddWebsiteModal();
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') hideAddWebsiteModal();
+            });
+            document.getElementById('attackLogBody').innerHTML = '<tr data-empty><td colspan="5" class="p-12 text-center text-gray-500">Loading recent events…</td></tr>';
+            fetch('/attack_log').then(async (response) => {
+                if (!response.ok) throw new Error('Could not load recent events');
+                return response.json();
+            }).then((logs) => {
+                document.getElementById('attackLogBody').replaceChildren();
+                if (logs.length) logs.forEach((event) => addAttackToLog(event, true));
+                else showEmptyEvents('No threats detected yet. Events will appear here as they arrive.');
+            }).catch((error) => {
+                showEmptyEvents('Could not load event history.');
+                showNotification(error.message, 'error');
             });
         });
 
-        function showAddWebsiteModal() { document.getElementById('add-website-modal').classList.remove('hidden'); }
+        function showEmptyEvents(message) {
+            const row = document.createElement('tr');
+            row.dataset.empty = 'true';
+            const cell = row.insertCell();
+            cell.colSpan = 5;
+            cell.className = 'p-12 text-center text-gray-500';
+            cell.textContent = message;
+            document.getElementById('attackLogBody').replaceChildren(row);
+        }
+
+        function showAddWebsiteModal() {
+            document.getElementById('add-website-modal').classList.remove('hidden');
+            document.getElementById('website-url').focus();
+        }
         function hideAddWebsiteModal() { document.getElementById('add-website-modal').classList.add('hidden'); }
 
         async function handleAddWebsite(e) {
             e.preventDefault();
-            const payload = { url: document.getElementById('website-url').value, check_ssl: true };
-            await fetch('/monitor/website', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            hideAddWebsiteModal();
-            showNotification('Website Added', 'success');
+            const form = document.getElementById('add-website-form');
+            const submit = form.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            try {
+                const payload = { url: document.getElementById('website-url').value.trim(), check_ssl: true };
+                const response = await fetch('/monitor/website', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                const result = await response.json();
+                if (!response.ok) throw new Error(responseError(result, 'Could not add website'));
+                hideAddWebsiteModal();
+                form.reset();
+                showNotification('Website monitoring started', 'success');
+            } catch (error) {
+                showNotification(error.message || 'Could not add website', 'error');
+            } finally {
+                submit.disabled = false;
+            }
         }
-        document.getElementById('add-website-form').onsubmit = handleAddWebsite;
 
         function updateWebsiteCard(site) {
             const container = document.getElementById('websites-container');
-            const id = `site-${btoa(site.url)}`;
-            let el = document.getElementById(id);
+            let el = [...container.children].find((card) => card.dataset.url === site.url);
             if (!el) {
                 el = document.createElement('div');
-                el.id = id;
                 el.className = 'glass-card p-4 border-l-2 border-l-cyan-500 flex items-center justify-between';
+                el.dataset.url = site.url;
                 container.prepend(el);
             }
             const h = site.current_health;
-            el.innerHTML = `
-                <div>
-                    <p class="text-xs font-bold text-white truncate max-w-[150px]">${site.url}</p>
-                    <p class="text-[10px] text-cyan-400 uppercase font-black">${h.status}</p>
-                </div>
-                <div class="text-right">
-                    <p class="text-xs font-mono">${h.response_time.toFixed(0)}ms</p>
-                    <span class="text-[9px] text-gray-500">${new Date().toLocaleTimeString()}</span>
-                </div>
-            `;
+            el.replaceChildren();
+            const details = document.createElement('div');
+            const url = document.createElement('p');
+            url.className = 'text-xs font-bold text-white truncate max-w-[150px]';
+            url.textContent = site.url;
+            const status = document.createElement('p');
+            status.className = 'text-[10px] text-cyan-400 uppercase font-black';
+            status.textContent = h.status;
+            details.append(url, status);
+            const stats = document.createElement('div');
+            stats.className = 'text-right';
+            const latency = document.createElement('p');
+            latency.className = 'text-xs font-mono';
+            latency.textContent = `${Number(h.response_time).toFixed(0)}ms`;
+            const checked = document.createElement('span');
+            checked.className = 'text-[9px] text-gray-500';
+            checked.textContent = new Date(h.last_check * 1000).toLocaleTimeString();
+            stats.append(latency, checked);
+            el.append(details, stats);
         }
     </script>
 </body>

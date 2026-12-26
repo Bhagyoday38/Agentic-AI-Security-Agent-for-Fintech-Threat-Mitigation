@@ -6,7 +6,6 @@ import sys
 from typing import Optional
 
 from ..api.websocket import manager
-from ..config import settings  # Import settings
 
 logger = logging.getLogger("Runner." + __name__)
 
@@ -22,7 +21,7 @@ async def run_simulation_background_task():
     Uses absolute path, forces UTF-8, and broadcasts status via WebSocket.
     """
     logger.info("Received request to start background attack simulation...")
-    target_url = "http://127.0.0.1:8000"
+    target_url = f"http://127.0.0.1:{os.getenv('PORT', '8000')}"
 
     if not os.path.isfile(SIMULATOR_SCRIPT_PATH):
         errmsg = f"Attack simulation script not found at: {SIMULATOR_SCRIPT_PATH}"

@@ -10,13 +10,14 @@ import httpx
 import random
 import traceback
 from typing import Optional
+from urllib.parse import urlsplit
 
 from ..config import settings
 from ..state import app_state
 from ..models import WebsiteMonitorConfig, WebsiteHealth
 from ..utils import log_secure_attack_event
 from .notifications import notify_alerts
-from ..api.websocket import manager
+from ..api.websocket import broadcast_attack_event, manager
 
 logger = logging.getLogger(__name__)
 
@@ -81,9 +82,12 @@ class AdvancedWebsiteMonitorManager:
 
     def analyze_ssl_cert(self, health: WebsiteHealth, config: WebsiteMonitorConfig):
         try:
-            hostname = config.url.split('/')[2]
+            parsed_url = urlsplit(config.url)
+            hostname = parsed_url.hostname
+            if not hostname:
+                raise ValueError("Website URL has no hostname")
             context = ssl.create_default_context()
-            with socket.create_connection((hostname, 443), timeout=10) as sock:
+            with socket.create_connection((hostname, parsed_url.port or 443), timeout=10) as sock:
                 with context.wrap_socket(sock, server_hostname=hostname) as ssock:
                     cert = ssock.getpeercert()
                     if cert and 'notAfter' in cert:
@@ -160,12 +164,21 @@ async def monitor_website_task(url: str, config: WebsiteMonitorConfig):
             incident_info = website_monitor_manager.analyze_website_anomalies(
                 health)
             if incident_info:
-                incident_report = {**incident_info, "url": url, "ip": "WEBSITE_MONITOR",
-                                   "timestamp": datetime.now(timezone.utc).isoformat()}
+                incident_report = {
+                    **incident_info,
+                    "url": url,
+                    "ip": "WEBSITE_MONITOR",
+                    "source_ip": "WEBSITE_MONITOR",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
                 log_secure_attack_event(incident_report)
                 app_state.website_incidents.append(incident_report)
+                app_state.attack_history.append(incident_report)
+                if len(app_state.attack_history) > 1000:
+                    del app_state.attack_history[:-1000]
+                app_state.error_event_timestamps.append(time.time())
                 await notify_alerts(incident_report)
-                await manager.broadcast({"type": "attack_detected", **incident_report})
+                await broadcast_attack_event(app_state.attack_history[-1])
             await asyncio.sleep(max(15, config.check_interval))
         except asyncio.CancelledError:
             logger.info(f"Monitor task cancelled: {url}")

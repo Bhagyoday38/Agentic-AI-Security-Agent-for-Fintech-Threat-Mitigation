@@ -49,7 +49,7 @@ async def send_slack_alert(attack_info: Dict):
                     {"type": "mrkdwn",
                         "text": f"*Type:*\n`{attack_info.get('attack_type', 'Unknown')}`"},
                     {"type": "mrkdwn",
-                        "text": f"*Source IP:*\n{attack_info.get('ip', 'N/A')}"},
+                        "text": f"*Source IP:*\n{attack_info.get('source_ip', attack_info.get('ip', 'N/A'))}"},
                     {"type": "mrkdwn",
                         "text": f"*Timestamp (UTC):*\n{attack_info.get('timestamp', 'N/A')}"},
                     {"type": "mrkdwn",
@@ -94,7 +94,7 @@ async def send_discord_alert(attack_info: Dict):
         "color": embed_color,
         "fields": [
             {"name": "Source IP", "value": attack_info.get(
-                'ip', 'N/A'), "inline": True},
+                'source_ip', attack_info.get('ip', 'N/A')), "inline": True},
             {"name": "Location",
                 "value": f"{attack_info.get('city', 'N/A')}, {attack_info.get('country', 'N/A')}", "inline": True},
             {"name": "URL", "value": attack_info.get(

@@ -1,14 +1,15 @@
 # app/services/reporting.py
 import io
 import re
+from html import escape
 from xhtml2pdf import pisa
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any
 
 
 def build_report_html(ai_text: str, stats: Dict[str, Any], trend_b64: str, sev_b64: str) -> str:
     # Convert Markdown-style headers and bolding to HTML
-    body = ai_text.replace("\n", "<br/>")
+    body = escape(ai_text).replace("\n", "<br/>")
     body = re.sub(r'### (.*?)(<br/>|$)', r'<h3>\1</h3>', body)
     body = re.sub(r'\*\*(.*?)\*\*', r'<strong>\1</strong>', body)
 
@@ -32,13 +33,13 @@ def build_report_html(ai_text: str, stats: Dict[str, Any], trend_b64: str, sev_b
     <body>
         <div class="header">
             <h1>Security Intelligence Report</h1>
-            <p>Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}</p>
+            <p>Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}</p>
         </div>
         
         <div class="stats-box">
             <strong>Threat Intelligence Overview:</strong><br/>
             - Total Threat Events Detected: {stats.get('total_threat_events', 0)}<br/>
-            - Active Network Blocks: {stats.get('active_blocks', 0)}
+            - Configured IP block entries (not enforced): {stats.get('active_blocks', 0)}
         </div>
 
         {body}
@@ -53,7 +54,7 @@ def build_report_html(ai_text: str, stats: Dict[str, Any], trend_b64: str, sev_b
             <img src="{sev_b64}" style="width: 300pt;" />
         </div>
 
-        <div class="footer">Confidential Intelligence Data | AI Security Agent v2.0</div>
+        <div class="footer">Development report | Payment Security Monitor</div>
     </body>
     </html>
     """
@@ -62,5 +63,7 @@ def build_report_html(ai_text: str, stats: Dict[str, Any], trend_b64: str, sev_b
 def create_pdf_report(ai_text, stats, trend_b64, sev_b64) -> bytes:
     result = io.BytesIO()
     html = build_report_html(ai_text, stats, trend_b64, sev_b64)
-    pisa.CreatePDF(html, dest=result, encoding='utf-8')
+    status = pisa.CreatePDF(html, dest=result, encoding='utf-8')
+    if status.err:
+        raise RuntimeError("PDF renderer reported an error")
     return result.getvalue()

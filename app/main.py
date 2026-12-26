@@ -3,17 +3,17 @@ import asyncio
 import httpx
 import os
 import sys
-from contextlib import asynccontextmanager
-from typing import Any, cast
-from fastapi import FastAPI, WebSocket
+from contextlib import asynccontextmanager, suppress
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from .config import settings
 from .state import app_state
+from .utils import load_secure_attack_events
 from .api.endpoints import router as api_router
 from .api.websocket import manager, broadcast_metrics_periodically
+from .services.monitoring import stop_all_monitoring
 
 
 if sys.platform == "win32":
@@ -22,54 +22,42 @@ if sys.platform == "win32":
 
 async def ollama_health_monitor():
     while True:
-        await asyncio.sleep(20)
-
-        # Cast to Any to prevent Pylance from inferring 'None' or 'Never'
-        client = cast(Any, app_state.http_client)
-        if not client:
-            continue
         try:
-            res = await client.get(settings.OLLAMA_URL, timeout=5.0)
-
-            # Cast circuit state to Any to satisfy dynamic property checks safely
-            circuit = cast(Any, app_state.llm_circuit_state)
-            if res.status_code == 200 and getattr(circuit, "is_open", False):
-                circuit.is_open = False
-                logging.info("Ollama Status: Healthy.")
-        except Exception:
-            pass
+            response = await app_state.http_client.get(settings.OLLAMA_URL, timeout=5.0)
+            response.raise_for_status()
+            app_state.ollama_available = True
+            if app_state.llm_circuit_state.is_open:
+                app_state.llm_circuit_state.is_open = False
+                app_state.llm_circuit_state.failure_count = 0
+                logging.info("Ollama recovered; circuit closed.")
+        except httpx.HTTPError as exc:
+            app_state.ollama_available = False
+            logging.warning("Ollama health check failed: %s", exc)
+        await asyncio.sleep(10)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-    client = httpx.AsyncClient(timeout=httpx.Timeout(100.0), verify=False)
-    setattr(app_state, "http_client", client)
+    app_state.attack_history = load_secure_attack_events()
+    client = httpx.AsyncClient(timeout=httpx.Timeout(100.0))
+    app_state.http_client = client
 
     metrics_task = asyncio.create_task(broadcast_metrics_periodically())
     health_task = asyncio.create_task(ollama_health_monitor())
 
-    yield
-
-    metrics_task.cancel()
-    health_task.cancel()
-
-    # Safely extract and close the async client instance
-    final_client = cast(Any, app_state.http_client)
-    if final_client:
-        await final_client.aclose()
+    try:
+        yield
+    finally:
+        metrics_task.cancel()
+        health_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await asyncio.gather(metrics_task, health_task)
+        await stop_all_monitoring()
+        await client.aclose()
+        app_state.http_client = None
 
 
 app = FastAPI(title="AI Security Agent", lifespan=lifespan)
-
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 app.include_router(api_router)
@@ -81,7 +69,9 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             await websocket.receive_text()
-    except Exception:
+    except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(websocket)
 
 

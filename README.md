@@ -1,55 +1,55 @@
-# Agentic-AI-Security-Agent-for-Fintech-Threat-Mitigation
+# Payment Security Monitor
 
-Agentic AI Security Agent for Fintech Threat Mitigation
-Project Overview
-Agentic-AI-Security-Agent-for-Fintech-Threat-Mitigation is a cutting-edge, autonomous security API Gateway designed to protect high-value transactions and sensitive data within Fintech ecosystems. It addresses the time-to-detection gap by shifting defense from reactive signature checks to proactive, contextual reasoning using a novel three-layered defense architecture.
+A local prototype that inspects payment-related events with deterministic pattern checks and an optional Ollama classifier. The FastAPI service also provides a live dashboard, event history, a generated-event simulator, website health checks, and PDF export.
 
-The system focuses on autonomously detecting and mitigating sophisticated, velocity-based threats like Account Takeover (ATO) and Card Testing.
-Key Features & Technology
-Three-Layered Defense Architecture:
-Layer 1 (Deterministic): Immediate blocking of common signature-based attacks (SQLi, XSS, DoS) and enforcement of configurable rate limits.
-Layer 2 (Deep Learning): A PyTorch-based Deep Learning model (model.py) for real-time anomaly and fraud classification, trained on behavioral and feature-engineered data.
-Layer 3 (Agentic LLM Reasoning): A Large Language Model (LLM) interface used for contextual correlation of low-severity events over a defined time window, generating a dynamic RiskScore to validate ML output and minimize false positives.
-High-Performance Gateway: Built using Python 3.10+ and the FastAPI framework (gateway_api.py) for asynchronous processing and low latency required for real-time financial services.
-Empirical Validation: Includes a custom-built Ethical Attack Simulator (ethical_attack_simulator.py) to generate multi-vector attack logs, allowing for measurable benchmarking of True Positive Rate (TPR) and mitigation latency.
-Mitigation: Autonomous enforcement of real-time actions, primarily IP Blacklisting and Rate Limiting based on the final determined RiskScore.
+> **Prototype only:** this project is not a payment gateway, does not authorize or block real transactions, and is not production-ready. The API has no authentication or authorization. Keep it on a trusted development network; do not send real card data or expose it publicly.
 
-Technical Stack
-Category,Technology,Purpose
-Backend/Gateway,"Python 3.10+, FastAPI, Uvicorn, Docker","High-throughput, asynchronous API structure and containerization[cite: 74, 101, 194]."
-AI/ML,"PyTorch, Ollama (or Local LLM Host), Scikit-learn","Deep Learning Classification Model and Agentic Reasoning Layer[cite: 56, 103, 354, 355]."
-Data/State Mgmt,"deque, defaultdict","Highly efficient in-memory structures for stateful session tracking and velocity monitoring[cite: 75, 196]."
-Validation,Custom ethical_attack_simulator.py,Controlled generation of attack traffic for benchmarking.
+## Run locally
 
-Installation and Setup
-Prerequisites
-Python 3.10+
+Requirements: Python 3.10+ and a running Ollama instance.
 
-Docker (Recommended for easier LLM setup)
+```powershell
+python -m pip install -r requirements.txt
+ollama pull gemma2:2b
+python run.py
+```
 
-A machine with a CUDA-compatible GPU (highly recommended for PyTorch training and LLM inference).
-Steps
+Open <http://127.0.0.1:8000>. By default, the application binds to loopback. Set `HOST=0.0.0.0` only when you intentionally need other machines to access it.
 
-1. Clone the Repository:
-     git clone <https://github.com/Bhagyoday38/Agentic-AI-Security-Agent-for-Fintech-Threat-Mitigatio>
+## Run with Docker Compose
 
-2. Set Up Environment (Using Docker/Ollama): (Detailed steps for setting up the local LLM host (e.g., using Ollama) go here.)
-3. Install Dependencies:
-    pip install -r requirements.txt
+```powershell
+docker compose up --build
+```
 
-4. Run the FastAPI Gateway:
-   uvicorn gateway_api:app --host 0.0.0.0 --port 8000
+Compose starts Ollama with `gemma2:2b`, then starts the dashboard at <http://127.0.0.1:8000>. The application container binds to all container interfaces so Docker can publish its port. Ollama model download and first inference can take time and require sufficient disk and memory.
 
-Validation and Benchmarking
-The efficacy of SentinelForge is validated by executing the ethical_attack_simulator.py script against the running gateway.
-The project success criteria are focused on demonstrating:
+## Configuration
 
-* Measurable improvement in True Positive Rate (TPR) against multi-vector attacks (e.g., ATO, Card Testing).
-* Low Mitigation Latency (high-speed response, crucial for Fintech).
+Settings can be provided through environment variables:
 
-🛣 Future Work
-The Agentic AI architecture provides a strong foundation for future development:
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama server URL |
+| `LLM_MODEL_NAME` | `gemma2:2b` | Model name available to Ollama |
+| `LLM_REQUEST_TIMEOUT` | `30` | Inference request timeout in seconds |
+| `TIME_WINDOW_SECONDS` | `100` | Traffic-count window for the basic DoS threshold |
+| `DOS_ATTACK_THRESHOLD` | `50` | Requests in the window that trigger the DoS heuristic |
+| `BRUTE_FORCE_THRESHOLD` | `5` | Failed logins or payment failures per source that trigger an alert |
+| `SCANNING_THRESHOLD` | `15` | Unique request paths per source that trigger an alert |
+| `LOG_JSON_FILE` | `attack_log.json` | JSON event history file |
+| `SLACK_WEBHOOK_URL` | unset | Optional high/critical alert webhook |
+| `DISCORD_WEBHOOK_URL` | unset | Optional high/critical alert webhook |
 
-* Autonomous Policy Adaptation: Implementing a Reinforcement Learning (RL) agent to dynamically adjust security thresholds based on observed threat patterns.
-* Multi-Service Deployment: Scaling the solution into a Service Mesh sidecar architecture (using tools like Istio/Envoy) for distributed infrastructure monitoring.
-* Explainable AI (XAI): Developing an auditable module to formalize the LLM's reasoning process for compliance and transparency.
+The Docker Compose app service sets `OLLAMA_URL` to the Ollama container hostname. For local Ollama, use the default.
+
+## API and dashboard
+
+- `POST /ingest` and `POST /log_event`: classify a JSON event containing `event_type` and optional `data`, `source_ip`, and `user_id`.
+- `GET /attack_log`: retrieve recent detected events.
+- `POST /run_simulation`: run the built-in local event simulator.
+- `POST /monitor/website`: start periodic health checks for an HTTP(S) URL.
+- `POST /download_report`: generate a PDF from dashboard chart images.
+- `WS /ws`: receive live threat, metric, website, and simulation updates.
+
+Deterministic signature, traffic-velocity, failed-login, payment-failure, and unique-path checks still operate when Ollama is offline. The local model is an additional heuristic and its output should not be treated as a payment decision.
